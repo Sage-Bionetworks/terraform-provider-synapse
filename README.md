@@ -111,6 +111,8 @@ More examples are in [`examples/`](examples), including Terraform translations o
 | `synapse_record_set` | A record set whose CSV is seeded with a schema's columns. |
 | `synapse_schema_entity_view` | An entity view of a folder with one column per schema property. |
 | `synapse_curation_task` | A file-based or record-based metadata curation task. |
+| `synapse_storage_location` | An external S3 storage location owned by the caller. Synapse cannot delete one, so destroying it only removes it from the state. |
+| `synapse_upload_setting` | The storage locations files uploaded into a project or folder go to. |
 
 | Data source | Description |
 |---|---|
@@ -202,7 +204,8 @@ terraform import synapse_project.study syn12345678
 | --- | --- |
 | `synapse_project`, `synapse_folder`, `synapse_record_set`, `synapse_schema_entity_view` | Synapse ID, e.g. `syn12345678` |
 | `synapse_team` | Team ID, e.g. `3412345` |
-| `synapse_acl_grants`, `synapse_schema_binding` | Synapse ID of the entity |
+| `synapse_acl_grants`, `synapse_schema_binding`, `synapse_upload_setting` | Synapse ID of the entity |
+| `synapse_storage_location` | Storage location ID, e.g. `12345` |
 | `synapse_schema_organization` | Organization name, e.g. `example.org` |
 | `synapse_json_schema` | Versioned schema URI, e.g. `example.org-Biospecimen-1.0.0` |
 | `synapse_curation_task` | Task ID, e.g. `1234` |
@@ -254,6 +257,12 @@ TF_ACC=1 go test ./internal/provider/ -run TestAccProjectResource -v
 ```
 
 Set `SYNAPSE_STAGING=1` to run them against Synapse staging.
+
+`TestAccStorageLocationAndUploadSetting` also needs `SYNAPSE_TEST_S3_BUCKET`, an S3 bucket that Synapse can read and whose `owner.txt` lists the caller; without it, the test is skipped. Synapse cannot delete a storage location, so the test leaves one in Synapse, and later runs get the same one back. CI reads the bucket from the repository variable of the same name:
+
+```shell
+TF_ACC=1 SYNAPSE_TEST_S3_BUCKET=my-test-bucket go test ./internal/provider/ -run TestAccStorageLocationAndUploadSetting -v
+```
 
 `TestAccExampleTemplate` and `TestAccCuratorTemplate` apply the two
 [synapseformation examples](examples/synapseformation) end to end, including a

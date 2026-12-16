@@ -117,6 +117,7 @@ func TestIDAttributesRejectMalformedIDs(t *testing.T) {
 		"synapse_schema_entity_view.schema_uri":             "schemaURI",
 		"synapse_schema_organization.name":                  "organization",
 		"synapse_schema_organization.grant.principal_id":    "principal",
+		"synapse_upload_setting.entity_id":                  "entity",
 	}
 
 	seen := map[string]bool{}

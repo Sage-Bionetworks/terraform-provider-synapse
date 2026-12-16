@@ -9,6 +9,8 @@ FEATURES:
 * **New resource:** `synapse_record_set` creates a record set whose CSV header comes from a schema's properties, upsert keys first.
 * **New resource:** `synapse_schema_entity_view` creates an entity view of a folder with one column per schema property.
 * **New resource:** `synapse_curation_task` manages file-based and record-based metadata curation tasks.
+* **New resource:** `synapse_storage_location` creates an external S3 storage location owned by the caller. Creating one identical to a location the caller already has, such as one made with the Synapse Python client's `create_s3_storage_location` or the web UI, returns that location and its ID. Every change replaces it, and destroying it only removes it from the state, since Synapse cannot delete a storage location.
+* **New resource:** `synapse_upload_setting` sets the storage locations a project or folder uploads to, the first being the default. Changing them updates the upload setting in place, a setting the container already has is taken over, and destroying the resource deletes the setting, including one that predates Terraform.
 * **New modules:** `modules/file-based-metadata-task` and `modules/record-based-metadata-task`, the Terraform equivalents of the Synapse Python client's `create_file_based_metadata_task` and `create_record_based_metadata_task`.
 * `synapse_team`: new `can_public_join` attribute.
 * `synapse_folder`: new `description` attribute.

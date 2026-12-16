@@ -81,5 +81,8 @@ jobs:
           # Live tests create and destroy real resources on Synapse staging.
           SYNAPSE_AUTH_TOKEN: ${{ secrets.SYNAPSE_AUTH_TOKEN }}
           SYNAPSE_STAGING: "1"
+          # An S3 bucket whose owner.txt lists the CI user. Unset, the storage
+          # location test is skipped.
+          SYNAPSE_TEST_S3_BUCKET: ${{ vars.SYNAPSE_TEST_S3_BUCKET }}
         run: go test -v -cover ./internal/provider/
         timeout-minutes: 10
