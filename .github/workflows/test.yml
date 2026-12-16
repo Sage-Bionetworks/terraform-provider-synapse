@@ -28,11 +28,13 @@ jobs:
           go-version-file: 'go.mod'
           cache: true
       - run: go mod download
-      - run: go build -v .
+      - run: go build -v ./...
       - name: Run linters
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: latest
+          # Pinned so lint results change only when we bump it. Keep in sync
+          # with GOLANGCI_LINT_VERSION in GNUmakefile.
+          version: v2.16.0
 
   generate:
     runs-on: ubuntu-latest
@@ -52,12 +54,12 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  # Run acceptance tests in a matrix with Terraform CLI versions
+  # Run the tests in a matrix with Terraform CLI versions
   test:
-    name: 'Acceptance Tests: Terraform ${{ matrix.terraform }}'
+    name: 'Tests: Terraform ${{ matrix.terraform }}'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -76,10 +78,31 @@ jobs:
           terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
       - run: go mod download
-      - env:
+      # Every package: the client, synapse-import, and the resource tests,
+      # which run the Terraform CLI against an in-memory fake Synapse. No
+      # Synapse token is given to this step.
+      - name: Unit and resource tests
+        run: go test -v -cover ./...
+        timeout-minutes: 10
+      # Secrets can't be used in `if:`, so check for the token in a step.
+      # Fork and Dependabot PRs get no token.
+      - name: Check for a Synapse token
+        id: token
+        env:
+          SYNAPSE_AUTH_TOKEN: ${{ secrets.SYNAPSE_AUTH_TOKEN }}
+        run: |
+          if [ -n "$SYNAPSE_AUTH_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No SYNAPSE_AUTH_TOKEN (fork or Dependabot PR), so the live tests against Synapse staging are skipped."
+          fi
+      # Live tests create and destroy real resources on Synapse staging.
+      - name: Live tests (Synapse staging)
+        if: steps.token.outputs.available == 'true'
+        env:
           TF_ACC: "1"
-          # Live tests create and destroy real resources on Synapse staging.
           SYNAPSE_AUTH_TOKEN: ${{ secrets.SYNAPSE_AUTH_TOKEN }}
           SYNAPSE_STAGING: "1"
-        run: go test -v -cover ./internal/provider/
+        run: go test -v -cover -run '^TestAcc' ./internal/provider/
         timeout-minutes: 10
