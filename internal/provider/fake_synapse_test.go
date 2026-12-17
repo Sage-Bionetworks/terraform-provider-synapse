@@ -50,6 +50,10 @@ type fakeSynapse struct {
 	// entities, as Synapse does when the caller may not change permissions.
 	forbidACLDelete map[string]bool
 
+	// tokenUserID is the user the fake token is of: fakeUserID unless
+	// SetTokenUser says otherwise.
+	tokenUserID string
+
 	// Owned by fake_schema_test.go, fake_curation_test.go and
 	// fake_storage_test.go.
 	schema   *fakeSchemaState
@@ -69,6 +73,7 @@ func newFakeSynapse(t *testing.T) *fakeSynapse {
 		teams:    map[string]map[string]interface{}{},
 
 		forbidACLDelete: map[string]bool{},
+		tokenUserID:     fakeUserID,
 	}
 	mux := http.NewServeMux()
 	f.registerCore(mux)
@@ -230,6 +235,14 @@ func (f *fakeSynapse) deleteEntity(id string) {
 	}
 }
 
+// SetTokenUser makes the fake token another user's, as when a token is stored
+// under the wrong account.
+func (f *fakeSynapse) SetTokenUser(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tokenUserID = id
+}
+
 // Requests returns the requests the fake has received whose path starts
 // with prefix, such as "/repo/v1/entity/", as "METHOD /path?query".
 func (f *fakeSynapse) Requests(prefix string) []string {
@@ -319,7 +332,7 @@ func (f *fakeSynapse) EntitiesOfType(concreteType string) []string {
 
 func (f *fakeSynapse) registerCore(mux *http.ServeMux) {
 	mux.HandleFunc("GET /repo/v1/userProfile", func(w http.ResponseWriter, r *http.Request) {
-		writeFakeJSON(w, http.StatusOK, map[string]string{"ownerId": fakeUserID, "userName": "fake-user"})
+		writeFakeJSON(w, http.StatusOK, map[string]string{"ownerId": f.tokenUserID, "userName": "fake-user"})
 	})
 
 	mux.HandleFunc("POST /repo/v1/entity", func(w http.ResponseWriter, r *http.Request) {

@@ -41,6 +41,15 @@ provider "synapse" {
 }
 ```
 
+`allowed_user_ids` makes every plan and apply fail unless the token is one of the listed users'. The provider asks Synapse whose token it has before any other request, and again when a saved plan is applied. Set it when a configuration holds several users' tokens, such as one provider per service account, so a token stored under the wrong account changes nothing:
+
+```hcl
+provider "synapse" {
+  auth_token       = var.service_account_token
+  allowed_user_ids = ["3631461"]
+}
+```
+
 ### Synapse staging
 
 Set `staging = true` in the provider block, or `SYNAPSE_STAGING=1`, to send every request to Synapse staging (`https://staging.synapse.org`) instead of production. Try new configurations against staging first.
