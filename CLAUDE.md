@@ -204,7 +204,6 @@ canonical form and where the code departs from it.
 
 Deviations in the documentation and repo setup:
 
-- (R) The import-ID table in `README.md` leaves out `synapse_acl`.
 - (R) `README.md` says Terraform ≥ 1.3. synapse-import emits `import` blocks, which need 1.5, and its
   header suggests `removed` blocks, which need 1.7.
 - (B) The only tag is `0.1.0`, but `release.yml` triggers on `v*`. The READMEs pin `?ref=v0.1.0`,

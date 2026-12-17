@@ -218,7 +218,7 @@ terraform import synapse_project.study syn12345678
 | --- | --- |
 | `synapse_project`, `synapse_folder`, `synapse_record_set`, `synapse_schema_entity_view` | Synapse ID, e.g. `syn12345678` |
 | `synapse_team` | Team ID, e.g. `3412345` |
-| `synapse_schema_binding`, `synapse_upload_setting` | Synapse ID of the entity |
+| `synapse_acl`, `synapse_schema_binding`, `synapse_upload_setting` | Synapse ID of the entity |
 | `synapse_storage_location` | Storage location ID, e.g. `12345` |
 | `synapse_schema_organization` | Organization name, e.g. `example.org` |
 | `synapse_json_schema` | Versioned schema URI, e.g. `example.org-Biospecimen-1.0.0` |
