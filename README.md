@@ -80,17 +80,21 @@ resource "synapse_folder" "raw_data" {
   parent_id = synapse_project.study.id
 }
 
-resource "synapse_acl_grants" "raw_data" {
+data "synapse_user_profile" "me" {}
+
+# The folder's own sharing settings: exactly these entries. List yourself, or
+# you lose access.
+resource "synapse_acl" "raw_data" {
   entity_id = synapse_folder.raw_data.id
 
-  grant {
-    principal_id = synapse_team.data_scientists.id
-    access_type  = ["READ", "DOWNLOAD"]
+  resource_access {
+    principal_id = data.synapse_user_profile.me.id
+    access_type  = ["READ", "DOWNLOAD", "CREATE", "UPDATE", "DELETE", "CHANGE_PERMISSIONS", "CHANGE_SETTINGS", "MODERATE"]
   }
 
-  grant {
-    principal_id = "AUTHENTICATED_USERS"
-    access_type  = ["READ"]
+  resource_access {
+    principal_id = synapse_team.data_scientists.id
+    access_type  = ["READ", "DOWNLOAD"]
   }
 }
 ```
@@ -111,7 +115,6 @@ More examples are in [`examples/`](examples), including Terraform translations o
 | `synapse_folder` | A folder in a project or another folder. Changing `parent_id` moves it. |
 | `synapse_team` | A team; its ID is the principal ID to grant access to. |
 | `synapse_acl` | The **whole** ACL of a project or folder (authoritative). |
-| `synapse_acl_grants` | Grants for specific principals on a project or folder, leaving the rest of its ACL alone (non-authoritative). |
 | `synapse_schema_organization` | A JSON schema organization, with grants on its ACL. |
 | `synapse_json_schema` | One registered version of a JSON schema. |
 | `synapse_schema_binding` | A JSON schema bound to a project, folder or record set. |
@@ -141,12 +144,15 @@ module "raw_data_annotation" {
 }
 ```
 
-### Permissions: `synapse_acl` or `synapse_acl_grants`
+### Permissions: `synapse_acl`
 
-- `synapse_acl` owns the entire ACL. Every principal that should have access must be listed, including yourself: include `data.synapse_user_profile.me.id` with full permissions or you lock yourself out. Destroying it restores inheritance on a folder, and resets a project's ACL to just you, also for an imported ACL; protect imported ACLs with `lifecycle { prevent_destroy = true }`.
-- `synapse_acl_grants` manages only the principals in its `grant` blocks; other entries, such as the creator's administrator access, are left alone. If the entity was inheriting its permissions, the inherited ACL is copied down first so nobody loses access; from then on, changes to the parent's ACL no longer reach the entity. Destroying the resource restores inheritance only if the entity's other entries still match the ACL it would inherit; otherwise it keeps the local ACL, without its own principals, and warns. If the entity already had its own ACL, destroying the resource removes only its own principals. These are synapseformation's `acl` semantics.
+`synapse_acl` owns the entire ACL of a project or folder. Every principal that should have access must be listed, including yourself: include `data.synapse_user_profile.me.id` with full permissions or you lock yourself out.
 
-Use one or the other on an entity, and at most one `synapse_acl_grants` per entity. Principals are numeric user or team IDs, or `PUBLIC` and `AUTHENTICATED_USERS`.
+- On a **project**, it replaces the project's ACL. Folders and files that inherit from the project get the same access.
+- On a **folder**, it gives the folder its own sharing settings: exactly the listed entries, with nothing copied from the project. From then on, changes to the project's ACL no longer reach the folder.
+- Destroying it makes a folder inherit again, and resets a project's ACL to just you, also for an imported ACL; protect imported ACLs with `lifecycle { prevent_destroy = true }`.
+
+Use at most one `synapse_acl` per entity. Principals are numeric user or team IDs, or `PUBLIC` and `AUTHENTICATED_USERS`.
 
 ### JSON schemas
 
@@ -166,7 +172,7 @@ synapseformation templates map onto Terraform directly:
 | `principal: !Ref data_scientists` | `principal_id = synapse_team.data_scientists.id` |
 | `schema: !Ref biospecimen_schema` | `schema_uri = synapse_json_schema.biospecimen_schema.uri` |
 | `organization: !Ref example_org` | `organization = synapse_schema_organization.example_org.name` |
-| `type: acl` with `grants` | `synapse_acl_grants` with `grant` blocks |
+| `type: acl` with `grants` | `synapse_acl` with one `resource_access` block per grant, plus one for you as administrator |
 | `type: schema_organization`, `json_schema`, `schema_binding` | `synapse_schema_organization`, `synapse_json_schema`, `synapse_schema_binding` |
 | `path: schemas/x.json` | `body = file("${path.module}/schemas/x.json")` |
 | `type: file_based_metadata_task` | `module "..." { source = ".../modules/file-based-metadata-task" }` |
@@ -187,6 +193,7 @@ synapseformation templates map onto Terraform directly:
 Some differences worth knowing:
 
 - A `!Ref` was limited to certain properties and checked by type; in Terraform any attribute can reference any other, and the provider validates the values (for example that a principal is numeric or `PUBLIC`/`AUTHENTICATED_USERS`).
+- synapseformation's `acl` added its grants to the entity's ACL, copying a folder's inherited ACL down first. `synapse_acl` replaces the whole ACL instead, so list yourself as an administrator, as the [example template](examples/synapseformation/example-template/main.tf) does.
 - Each synapseformation template was its own Pulumi stack. In Terraform each configuration directory (and workspace) has its own state; put shared state in a [backend](https://developer.hashicorp.com/terraform/language/backend) such as S3.
 - The curator components are modules rather than single resources, so their parts (`module.x.synapse_schema_entity_view.this`, and so on) show up individually in plans.
 
@@ -211,7 +218,7 @@ terraform import synapse_project.study syn12345678
 | --- | --- |
 | `synapse_project`, `synapse_folder`, `synapse_record_set`, `synapse_schema_entity_view` | Synapse ID, e.g. `syn12345678` |
 | `synapse_team` | Team ID, e.g. `3412345` |
-| `synapse_acl_grants`, `synapse_schema_binding`, `synapse_upload_setting` | Synapse ID of the entity |
+| `synapse_schema_binding`, `synapse_upload_setting` | Synapse ID of the entity |
 | `synapse_storage_location` | Storage location ID, e.g. `12345` |
 | `synapse_schema_organization` | Organization name, e.g. `example.org` |
 | `synapse_json_schema` | Versioned schema URI, e.g. `example.org-Biospecimen-1.0.0` |

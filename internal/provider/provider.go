@@ -276,7 +276,6 @@ func (p *SynapseProvider) Resources(ctx context.Context) []func() resource.Resou
 		NewFolderResource,
 		NewTeamResource,
 		NewACLResource,
-		NewACLGrantsResource,
 		NewSchemaOrganizationResource,
 		NewJSONSchemaResource,
 		NewSchemaBindingResource,

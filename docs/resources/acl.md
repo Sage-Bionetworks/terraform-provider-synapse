@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages the Access Control List (ACL) for a Synapse entity (project or folder). This resource fully owns the ACL — every resource_access block replaces the entity's entire permission set. Always include your own principal ID (via the synapse_user_profile data source) with full admin permissions to avoid locking yourself out. Valid access_type values: READ, DOWNLOAD, CREATE, UPDATE, DELETE, MODERATE, CHANGE_PERMISSIONS, CHANGE_SETTINGS.
   !> Destroying this resource does not leave the ACL as it was. On a project, the ACL is reset so that the account Terraform runs as is its only administrator: every other user and team loses access. On a folder (or any other entity that is not a project), the local ACL is deleted and the folder inherits its parent's ACL again, which may grant access to more principals than the folder's own ACL did. This applies to ACLs brought under management with terraform import too, including ones set up by hand long before Terraform. Whether the entity is a project is read from its type; if Synapse refuses to delete a folder's ACL, the destroy fails and the ACL is left unchanged.
-  For an imported ACL, add lifecycle { prevent_destroy = true } so it cannot be destroyed by accident, or use synapse_acl_grants instead to add grants for specific principals while leaving the rest of the ACL alone.
+  For an imported ACL, add lifecycle { prevent_destroy = true } so it cannot be destroyed by accident.
 ---
 
 # synapse_acl (Resource)
@@ -14,13 +14,13 @@ Manages the Access Control List (ACL) for a Synapse entity (project or folder). 
 
 !> **Destroying this resource does not leave the ACL as it was.** On a **project**, the ACL is reset so that the account Terraform runs as is its only administrator: every other user and team loses access. On a **folder** (or any other entity that is not a project), the local ACL is deleted and the folder inherits its parent's ACL again, which may grant access to more principals than the folder's own ACL did. This applies to ACLs brought under management with `terraform import` too, including ones set up by hand long before Terraform. Whether the entity is a project is read from its type; if Synapse refuses to delete a folder's ACL, the destroy fails and the ACL is left unchanged.
 
-For an imported ACL, add `lifecycle { prevent_destroy = true }` so it cannot be destroyed by accident, or use `synapse_acl_grants` instead to add grants for specific principals while leaving the rest of the ACL alone.
+For an imported ACL, add `lifecycle { prevent_destroy = true }` so it cannot be destroyed by accident.
 
 ## Example Usage
 
 ```terraform
 # synapse_acl owns the WHOLE ACL of an entity: any principal not listed loses
-# access, including you. Use synapse_acl_grants to manage only some principals.
+# access, including you.
 #
 # Destroying it resets a project's ACL so that only you are an administrator,
 # and makes a folder inherit its parent's ACL again.
@@ -86,7 +86,6 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 # Destroying it later does not leave the ACL as it was: a project's ACL is
 # reset so that only you are an administrator, and a folder inherits its
 # parent's ACL again.
-# Add lifecycle { prevent_destroy = true } to an imported synapse_acl, or use
-# synapse_acl_grants to manage only some principals.
+# Add lifecycle { prevent_destroy = true } to an imported synapse_acl.
 terraform import synapse_acl.study syn12345678
 ```

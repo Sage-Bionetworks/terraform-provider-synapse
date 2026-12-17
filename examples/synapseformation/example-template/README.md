@@ -9,7 +9,7 @@ a team, a project, a folder tree and grants on the project and one folder.
 | `data_scientists: {type: team}` | `resource "synapse_team" "data_scientists"` |
 | `treat_ad_project: {type: project}` | `resource "synapse_project" "treat_ad_project"` |
 | `raw_data: {type: folder, properties: {parent: !Ref treat_ad_project}}` | `resource "synapse_folder" "raw_data" { parent_id = synapse_project.treat_ad_project.id }` |
-| `project_acl: {type: acl, properties: {resource: …, grants: […]}}` | `resource "synapse_acl_grants" "project_acl"` with one `grant` block per grant |
+| `project_acl: {type: acl, properties: {resource: …, grants: […]}}` | `resource "synapse_acl" "project_acl"` with one `resource_access` block per grant, plus one for you as administrator |
 | `import: syn12345` | an `import { to = …, id = "syn12345" }` block |
 | `protect: true` | `lifecycle { prevent_destroy = true }` |
 

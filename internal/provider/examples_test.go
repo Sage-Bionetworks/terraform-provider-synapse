@@ -73,8 +73,14 @@ func TestExampleTemplate(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					if f.LocalACL(mri) == nil {
+					acl := f.LocalACL(mri)
+					if acl == nil {
 						return fmt.Errorf("the MRI folder has no local ACL")
+					}
+					// The folder's ACL holds exactly the listed entries,
+					// with nothing copied from the project.
+					if len(acl.ResourceAccess) != 2 {
+						return fmt.Errorf("MRI ACL = %+v, want only you and the team", acl.ResourceAccess)
 					}
 					return nil
 				},

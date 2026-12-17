@@ -108,13 +108,12 @@ The jobs in CI (`.github/workflows/test.yml`):
    the provider manages, and PUT it back. That way fields the provider doesn't model survive.
    (Sending a typed struct used to wipe folder descriptions.)
 5. **Don't take access the user didn't hand over.**
-   - `synapse_acl` is authoritative: it owns the whole ACL.
-   - `synapse_acl_grants` and `synapse_schema_organization` grants manage only the principals they list.
-   - Importing a grants resource manages no principals.
-   - Destroying a grants resource restores inheritance only if the resource created the local ACL
-     *and* the other entries are unchanged.
+   - `synapse_acl` is authoritative: it owns the whole ACL. On a folder it sets the folder's own
+     sharing settings to exactly the listed entries. Nothing is copied from the parent's ACL.
+   - `synapse_schema_organization` grants manage only the principals they list. Importing one
+     manages no principals.
    - Keep `synapse_acl` working as it does: users' existing state depends on it. New behaviour goes
-     in a new resource. That is why `synapse_acl_grants` exists alongside `synapse_acl`.
+     in a new resource.
 6. **Protect secrets.**
    - `auth_token` is the only Sensitive attribute.
    - Never put the token in errors or logs, and never send it to a host other than Synapse. Presigned

@@ -268,18 +268,6 @@ func (f *fakeSynapse) LocalACL(id string) *synapse.ACL {
 	return &cp
 }
 
-// SetLocalACL replaces (or with nil, deletes) an entity's local ACL, to
-// simulate changes made outside Terraform.
-func (f *fakeSynapse) SetLocalACL(id string, entries []synapse.ResourceAccess) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if entries == nil {
-		delete(f.acls, id)
-		return
-	}
-	f.acls[id] = &synapse.ACL{ID: id, Etag: f.newEtag(), ResourceAccess: entries}
-}
-
 // ForbidACLDelete makes deleting the entity's local ACL fail with a 403, or
 // with false lets it succeed again.
 func (f *fakeSynapse) ForbidACLDelete(id string, forbid bool) {

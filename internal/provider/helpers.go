@@ -11,8 +11,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -215,6 +217,41 @@ func grantBlock(description string) schema.SetNestedBlock {
 				},
 			},
 		},
+	}
+}
+
+// validateGrantConfig rejects duplicate principals in the grant blocks of a
+// configuration. The blocks are read as a set first, because a dynamic block
+// whose for_each is unknown until apply is an unknown set.
+func validateGrantConfig(ctx context.Context, config tfsdk.Config, diags *diag.Diagnostics) {
+	var set types.Set
+	diags.Append(config.GetAttribute(ctx, path.Root("grant"), &set)...)
+	if diags.HasError() || set.IsNull() || set.IsUnknown() {
+		return
+	}
+	var grants []GrantModel
+	diags.Append(set.ElementsAs(ctx, &grants, false)...)
+	validateUniquePrincipals(grants, diags)
+}
+
+// validateUniquePrincipals rejects two grant blocks for the same principal.
+func validateUniquePrincipals(grants []GrantModel, diags *diag.Diagnostics) {
+	seen := map[int64]string{}
+	for _, g := range grants {
+		if g.PrincipalID.IsUnknown() || g.PrincipalID.IsNull() {
+			continue
+		}
+		id, err := synapse.ParsePrincipalID(g.PrincipalID.ValueString())
+		if err != nil {
+			continue
+		}
+		if prev, ok := seen[id]; ok {
+			diags.AddAttributeError(path.Root("grant"), "Duplicate principal",
+				"Principal "+g.PrincipalID.ValueString()+" (also given as "+prev+") has more than one grant block. "+
+					"Put all of its permissions in one block.")
+			return
+		}
+		seen[id] = g.PrincipalID.ValueString()
 	}
 }
 

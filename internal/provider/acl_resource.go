@@ -75,8 +75,7 @@ func (r *ACLResource) Schema(ctx context.Context, req resource.SchemaRequest, re
 			"by hand long before Terraform. Whether the entity is a project is read from its type; if Synapse " +
 			"refuses to delete a folder's ACL, the destroy fails and the ACL is left unchanged.\n\n" +
 			"For an imported ACL, add `lifecycle { prevent_destroy = true }` so it cannot be destroyed by " +
-			"accident, or use `synapse_acl_grants` instead to add grants for specific principals while leaving " +
-			"the rest of the ACL alone.",
+			"accident.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Same as `entity_id` — ACLs are identified by their entity.",

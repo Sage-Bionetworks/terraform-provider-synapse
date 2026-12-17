@@ -2,7 +2,6 @@
 
 FEATURES:
 
-* **New resource:** `synapse_acl_grants` grants permissions to specific principals on a project or folder without taking over the rest of its ACL. An inheriting entity's ACL is copied down first, and destroying the resource restores inheritance (synapseformation's `acl` semantics) if the entity's other entries still match the ACL it would inherit; otherwise the local ACL is kept, without the resource's principals, and a warning says why. Principals can be numeric IDs, `PUBLIC` or `AUTHENTICATED_USERS`.
 * **New resource:** `synapse_schema_organization` manages a JSON schema organization and grants on its ACL.
 * **New resource:** `synapse_json_schema` registers a version of a JSON schema. Changing the body without bumping the version is rejected at plan time.
 * **New resource:** `synapse_schema_binding` binds a JSON schema to a project, folder or record set.

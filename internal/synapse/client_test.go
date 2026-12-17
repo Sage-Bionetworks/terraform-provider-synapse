@@ -567,80 +567,7 @@ func TestUploadFileStorageFailure(t *testing.T) {
 	}
 }
 
-// ── ACL grants ───────────────────────────────────────────────────────────────
-
-func TestSetEntityGrantsCopiesInheritedACLDown(t *testing.T) {
-	s := newTestServer(t)
-	s.handle("GET /repo/v1/entity/syn2/benefactor", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]string{"id": "syn1"})
-	})
-	s.handle("GET /repo/v1/entity/syn1/acl", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, ACL{ID: "syn1", Etag: "e1", ResourceAccess: []ResourceAccess{
-			{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}},
-			{PrincipalID: 50, AccessType: []string{"READ"}},
-		}})
-	})
-	s.handle("POST /repo/v1/entity/syn2/acl", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 201, map[string]string{})
-	})
-
-	created, err := s.client().SetEntityGrants(context.Background(), "syn2",
-		[]Grant{{PrincipalID: 50, AccessType: []string{"read", "download"}}, {PrincipalID: 60, AccessType: []string{"READ"}}}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !created {
-		t.Error("created = false, want true for an inheriting entity")
-	}
-	var acl ACL
-	decodeBody(t, s.find("POST", "/repo/v1/entity/syn2/acl")[0], &acl)
-	want := ACL{ID: "syn2", ResourceAccess: []ResourceAccess{
-		{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}},
-		{PrincipalID: 50, AccessType: []string{"DOWNLOAD", "READ"}},
-		{PrincipalID: 60, AccessType: []string{"READ"}},
-	}}
-	if !reflect.DeepEqual(acl, want) {
-		t.Errorf("posted ACL = %+v, want %+v", acl, want)
-	}
-	if len(s.find("PUT", "/repo/v1/entity/")) != 0 {
-		t.Error("PUT sent for an inheriting entity")
-	}
-}
-
-func TestSetEntityGrantsUpdatesLocalACL(t *testing.T) {
-	s := newTestServer(t)
-	s.handle("GET /repo/v1/entity/syn1/benefactor", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]string{"id": "syn1"})
-	})
-	s.handle("GET /repo/v1/entity/syn1/acl", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, ACL{ID: "syn1", Etag: "etag-7", ResourceAccess: []ResourceAccess{
-			{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS"}},
-			{PrincipalID: 50, AccessType: []string{"READ"}},
-			{PrincipalID: 70, AccessType: []string{"READ"}},
-		}})
-	})
-	s.handle("PUT /repo/v1/entity/syn1/acl", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]string{})
-	})
-
-	created, err := s.client().SetEntityGrants(context.Background(), "syn1",
-		[]Grant{{PrincipalID: 50, AccessType: []string{"UPDATE"}}}, map[int64]bool{70: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if created {
-		t.Error("created = true for an entity with a local ACL")
-	}
-	var acl ACL
-	decodeBody(t, s.find("PUT", "/repo/v1/entity/syn1/acl")[0], &acl)
-	want := ACL{ID: "syn1", Etag: "etag-7", ResourceAccess: []ResourceAccess{
-		{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS"}},
-		{PrincipalID: 50, AccessType: []string{"UPDATE"}},
-	}}
-	if !reflect.DeepEqual(acl, want) {
-		t.Errorf("PUT ACL = %+v, want %+v", acl, want)
-	}
-}
+// ── ACLs ─────────────────────────────────────────────────────────────────────
 
 // aclFixture serves the entity, benefactor and ACL endpoints for a small
 // tree of entities, so the ACL helpers can be checked request by request.
@@ -707,122 +634,16 @@ func (f *aclFixture) serve(t *testing.T) *testServer {
 }
 
 var (
-	testAdmin   = ResourceAccess{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}}
-	testAllRead = ResourceAccess{PrincipalID: 273948, AccessType: []string{"READ"}} // AUTHENTICATED_USERS
-	testTeam    = ResourceAccess{PrincipalID: 50, AccessType: []string{"READ"}}
+	testAdmin = ResourceAccess{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}}
+	testTeam  = ResourceAccess{PrincipalID: 50, AccessType: []string{"READ"}}
 )
 
 // syn1 is a project and syn2 a folder in it, with a local ACL.
-func newGrantsFixture(project, folder []ResourceAccess) *aclFixture {
+func newACLFixture(project, folder []ResourceAccess) *aclFixture {
 	return &aclFixture{
 		parents:  map[string]string{"syn1": "syn0", "syn2": "syn1"},
 		projects: map[string]bool{"syn1": true},
 		acls:     map[string][]ResourceAccess{"syn1": project, "syn2": folder},
-	}
-}
-
-func TestRemoveEntityGrantsRestoresUnchangedInheritance(t *testing.T) {
-	// The folder's copy still matches the project's ACL apart from the
-	// managed team, whose inherited access differs from its grant and is
-	// not compared. Order, case and duplicates do not matter.
-	f := newGrantsFixture(
-		[]ResourceAccess{testAllRead, {PrincipalID: 50, AccessType: []string{"CREATE", "READ"}}, testAdmin},
-		[]ResourceAccess{
-			{PrincipalID: 1, AccessType: []string{"read"}}, {PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}},
-			testTeam, testAllRead, {PrincipalID: 99},
-		})
-	s := f.serve(t)
-
-	notRestored, err := s.client().RemoveEntityGrants(context.Background(), "syn2", map[int64]bool{50: true}, true)
-	if err != nil || notRestored != "" {
-		t.Fatalf("RemoveEntityGrants = %q, %v; want inheritance restored", notRestored, err)
-	}
-	if len(s.find("DELETE", "/repo/v1/entity/syn2/acl")) != 1 || len(s.find("PUT", "/repo/v1/entity/")) != 0 {
-		t.Error("the local ACL was not deleted, or an ACL was written")
-	}
-}
-
-func TestRemoveEntityGrantsKeepsChangedLocalACL(t *testing.T) {
-	// Someone removed AUTHENTICATED_USERS from the folder's copy and gave
-	// principal 77 access: inheriting would widen access for the first.
-	f := newGrantsFixture(
-		[]ResourceAccess{testAdmin, testAllRead},
-		[]ResourceAccess{testAdmin, testTeam, {PrincipalID: 77, AccessType: []string{"READ"}}})
-	s := f.serve(t)
-
-	notRestored, err := s.client().RemoveEntityGrants(context.Background(), "syn2", map[int64]bool{50: true}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"ACL of syn1",
-		"principal 77 has READ locally but no access when inherited",
-		"AUTHENTICATED_USERS (273948) has no access locally but READ when inherited",
-	} {
-		if !strings.Contains(notRestored, want) {
-			t.Errorf("notRestored = %q, want it to contain %q", notRestored, want)
-		}
-	}
-	if len(s.find("DELETE", "/repo/v1/entity/")) != 0 {
-		t.Error("the changed local ACL was deleted")
-	}
-	var acl ACL
-	decodeBody(t, s.find("PUT", "/repo/v1/entity/syn2/acl")[0], &acl)
-	want := []ResourceAccess{testAdmin, {PrincipalID: 77, AccessType: []string{"READ"}}}
-	if !reflect.DeepEqual(acl.ResourceAccess, want) || acl.Etag != "etag-syn2" {
-		t.Errorf("PUT ACL = %+v, want %+v without the team", acl, want)
-	}
-}
-
-func TestRemoveEntityGrantsKeepsLocalACLWhenInheritedUnreadable(t *testing.T) {
-	f := newGrantsFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
-	s := f.serve(t)
-	s.handle("GET /repo/v1/entity/syn1/acl", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 403, map[string]string{"reason": "no READ"})
-	})
-
-	notRestored, err := s.client().RemoveEntityGrants(context.Background(), "syn2", map[int64]bool{50: true}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(notRestored, "could not be read") || !strings.Contains(notRestored, "no READ") {
-		t.Errorf("notRestored = %q", notRestored)
-	}
-	if len(s.find("DELETE", "/repo/v1/entity/")) != 0 || len(s.find("PUT", "/repo/v1/entity/syn2/acl")) != 1 {
-		t.Error("want the team removed and the local ACL kept")
-	}
-}
-
-func TestRemoveEntityGrantsWithoutRestoringInheritance(t *testing.T) {
-	// The caller did not create the local ACL: remove only the principals,
-	// without comparing anything.
-	f := newGrantsFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
-	s := f.serve(t)
-
-	notRestored, err := s.client().RemoveEntityGrants(context.Background(), "syn2", map[int64]bool{50: true}, false)
-	if err != nil || notRestored != "" {
-		t.Fatalf("RemoveEntityGrants = %q, %v", notRestored, err)
-	}
-	var acl ACL
-	decodeBody(t, s.find("PUT", "/repo/v1/entity/syn2/acl")[0], &acl)
-	if !reflect.DeepEqual(acl.ResourceAccess, []ResourceAccess{testAdmin}) {
-		t.Errorf("PUT ACL = %+v, want only the creator", acl)
-	}
-	if len(s.find("DELETE", "/repo/v1/entity/")) != 0 || len(s.find("GET", "/repo/v1/entity/syn1/acl")) != 0 {
-		t.Error("the ACL was deleted or the inherited ACL read without restoreInheritance")
-	}
-}
-
-func TestRemoveEntityGrantsNoLocalACL(t *testing.T) {
-	f := newGrantsFixture([]ResourceAccess{testAdmin, testTeam}, nil)
-	delete(f.acls, "syn2")
-	s := f.serve(t)
-
-	if notRestored, err := s.client().RemoveEntityGrants(context.Background(), "syn2", map[int64]bool{50: true}, true); err != nil || notRestored != "" {
-		t.Fatalf("RemoveEntityGrants = %q, %v", notRestored, err)
-	}
-	if len(s.find("DELETE", "/repo/v1/entity/"))+len(s.find("PUT", "/repo/v1/entity/")) != 0 {
-		t.Error("an ACL was changed although the entity inherits")
 	}
 }
 
@@ -831,7 +652,7 @@ func TestRemoveACL(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("project is reset to the caller", func(t *testing.T) {
-		f := newGrantsFixture([]ResourceAccess{testAdmin, testTeam}, nil)
+		f := newACLFixture([]ResourceAccess{testAdmin, testTeam}, nil)
 		s := f.serve(t)
 		if err := s.client().RemoveACL(ctx, "syn1"); err != nil {
 			t.Fatal(err)
@@ -847,7 +668,7 @@ func TestRemoveACL(t *testing.T) {
 	})
 
 	t.Run("folder ACL is deleted", func(t *testing.T) {
-		f := newGrantsFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
+		f := newACLFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
 		s := f.serve(t)
 		if err := s.client().RemoveACL(ctx, "syn2"); err != nil {
 			t.Fatal(err)
@@ -860,7 +681,7 @@ func TestRemoveACL(t *testing.T) {
 	// A 403 on a folder used to be taken for "this is a project" and reset
 	// the folder's ACL to the caller.
 	t.Run("folder 403 is an error, not a reset", func(t *testing.T) {
-		f := newGrantsFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
+		f := newACLFixture([]ResourceAccess{testAdmin}, []ResourceAccess{testAdmin, testTeam})
 		f.deleteStatus = 403
 		s := f.serve(t)
 		err := s.client().RemoveACL(ctx, "syn2")
@@ -873,7 +694,7 @@ func TestRemoveACL(t *testing.T) {
 	})
 
 	t.Run("missing entity", func(t *testing.T) {
-		s := newGrantsFixture(nil, nil).serve(t)
+		s := newACLFixture(nil, nil).serve(t)
 		if err := s.client().RemoveACL(ctx, "syn404"); !IsNotFound(err) {
 			t.Errorf("err = %v, want not found", err)
 		}
@@ -881,17 +702,6 @@ func TestRemoveACL(t *testing.T) {
 			t.Error("an ACL was changed for a missing entity")
 		}
 	})
-}
-
-func TestGetLocalACL(t *testing.T) {
-	s := newTestServer(t)
-	s.handle("GET /repo/v1/entity/syn3/benefactor", func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]string{"id": "syn1"})
-	})
-	acl, err := s.client().GetLocalACL(context.Background(), "syn3")
-	if err != nil || acl != nil {
-		t.Errorf("GetLocalACL of an inheriting entity = %+v, %v; want nil, nil", acl, err)
-	}
 }
 
 func TestSetOrganizationGrants(t *testing.T) {

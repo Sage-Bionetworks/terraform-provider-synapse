@@ -105,8 +105,8 @@ doesn't break validation. Examples:
 - **Delete** ignores not-found: `if err != nil && !synapse.IsNotFound(err)`.
 - **Multi-step Create:** when Create makes several calls, save state as soon as the first object exists.
   A later failure then doesn't orphan it (see `schema_organization_resource.go`).
-- **Private state:** facts Terraform must remember but users shouldn't see go in private state. For
-  example, `synapse_acl_grants` stores `created_local_acl` there.
+- **Private state:** facts Terraform must remember but users shouldn't see go in private state
+  (`resp.Private.SetKey`), not in the schema.
 
 ### Error messages
 
@@ -144,7 +144,7 @@ The fake is the default for tests, in `fake_synapse_test.go`, `fake_schema_test.
 - **Behave like Synapse.** Return 404 with `{"reason": …}` (`writeFakeError`), 412 when the etag
   doesn't match, and 409 when a name is taken. A fake that is more forgiving than Synapse hides bugs.
 - **Accessors** let tests seed and inspect the fake:
-  - `Entity`, `LocalACL`, `SetLocalACL`, `ForbidACLDelete`;
+  - `Entity`, `LocalACL`, `ForbidACLDelete`;
   - `Requests`, `RequestsTo`, `EntitiesOfType`;
   - `RegisterSchema`, `BindSchema`, `Binding`, …
 

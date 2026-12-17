@@ -68,16 +68,6 @@ func TestMalformedEntityIDsNeverReachTheServer(t *testing.T) {
 		"ResetACLToCurrentUser": func(c *Client, id string) error {
 			return c.ResetACLToCurrentUser(context.Background(), id)
 		},
-		"GetBenefactor": func(c *Client, id string) error { _, err := c.GetBenefactor(context.Background(), id); return err },
-		"GetLocalACL":   func(c *Client, id string) error { _, err := c.GetLocalACL(context.Background(), id); return err },
-		"SetEntityGrants": func(c *Client, id string) error {
-			_, err := c.SetEntityGrants(context.Background(), id, []Grant{{PrincipalID: 1, AccessType: []string{"READ"}}}, nil)
-			return err
-		},
-		"RemoveEntityGrants": func(c *Client, id string) error {
-			_, err := c.RemoveEntityGrants(context.Background(), id, map[int64]bool{1: true}, true)
-			return err
-		},
 		"RemoveACL": func(c *Client, id string) error { return c.RemoveACL(context.Background(), id) },
 		"GetEntityColumnNames": func(c *Client, id string) error {
 			_, err := c.GetEntityColumnNames(context.Background(), id)

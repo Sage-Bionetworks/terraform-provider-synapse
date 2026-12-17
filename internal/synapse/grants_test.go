@@ -108,33 +108,3 @@ func TestGrantsFor(t *testing.T) {
 		t.Errorf("GrantsFor(nil) = %+v, want all three sorted", all)
 	}
 }
-
-func TestAccessDifferences(t *testing.T) {
-	local := []ResourceAccess{
-		{PrincipalID: 1, AccessType: []string{"READ"}},
-		{PrincipalID: 1, AccessType: []string{"change_permissions", "READ"}}, // merged with the entry above
-		{PrincipalID: 2, AccessType: []string{"READ", "DOWNLOAD"}},
-		{PrincipalID: 3, AccessType: nil}, // no access, same as absent
-		{PrincipalID: 9, AccessType: []string{"UPDATE"}},
-	}
-	inherited := []ResourceAccess{
-		{PrincipalID: 2, AccessType: []string{"DOWNLOAD", "READ"}},
-		{PrincipalID: 1, AccessType: []string{"CHANGE_PERMISSIONS", "READ"}},
-		{PrincipalID: 9, AccessType: []string{"READ"}},
-	}
-	if got := accessDifferences(local, inherited, map[int64]bool{9: true}); len(got) != 0 {
-		t.Errorf("accessDifferences ignoring 9 = %q, want none", got)
-	}
-
-	inherited = append(inherited, ResourceAccess{PrincipalID: 273949, AccessType: []string{"READ"}})
-	inherited[0] = ResourceAccess{PrincipalID: 2, AccessType: []string{"READ"}}
-	got := accessDifferences(local, inherited, nil)
-	want := []string{
-		"principal 2 has DOWNLOAD, READ locally but READ when inherited",
-		"principal 9 has UPDATE locally but READ when inherited",
-		"PUBLIC (273949) has no access locally but READ when inherited",
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("accessDifferences = %q, want %q", got, want)
-	}
-}

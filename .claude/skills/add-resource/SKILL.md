@@ -28,8 +28,8 @@ Before you write any code, get answers to these questions. If the user can't ans
 - **IDs.** Which attributes hold IDs, and of what format: `syn` entity, numeric, schema URI, or
   principal? Which ID is used for import?
 - **Ownership.** Is the resource *authoritative* (it owns the whole object) or *additive* (it manages
-  only what is listed)? For anything ACL-like, read the `synapse_acl` and `synapse_acl_grants`
-  sections first.
+  only what is listed)? For anything ACL-like, read `synapse_acl` (authoritative) and the grants of
+  `synapse_schema_organization` (additive) first.
 - **Deletion.** What happens to users' data on delete or replace?
 
 Write the answers down as a short plan, and confirm it with the user before going further.
