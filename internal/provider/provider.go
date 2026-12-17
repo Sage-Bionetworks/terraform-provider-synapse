@@ -167,9 +167,10 @@ func (p *SynapseProvider) Configure(ctx context.Context, req provider.ConfigureR
 		UserAgent:    "terraform-provider-synapse/" + p.version,
 		HTTPClient:   p.httpClient,
 	})
-	// An auth_token that is unknown at plan leaves the client with the fallback
-	// token, which is not the one apply uses: apply checks the configured one.
-	if !data.AuthToken.IsUnknown() {
+	// While auth_token, repo_endpoint or staging is unknown at plan, the client
+	// holds a fallback token or repository endpoint, not the one apply uses:
+	// apply checks the configured ones.
+	if !data.AuthToken.IsUnknown() && !data.RepoEndpoint.IsUnknown() && !data.Staging.IsUnknown() {
 		resp.Diagnostics.Append(checkTokenUser(ctx, client, data.AllowedUserIDs)...)
 		if resp.Diagnostics.HasError() {
 			return

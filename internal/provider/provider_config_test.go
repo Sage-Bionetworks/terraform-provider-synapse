@@ -176,40 +176,95 @@ resource "synapse_project" "p" {
 	})
 }
 
-// TestProviderAllowedUserIDsWithUnknownToken checks that an auth_token unknown
-// at plan is checked at apply, once it is known, and not in place of it the
-// environment's token, which the plan falls back to.
-func TestProviderAllowedUserIDsWithUnknownToken(t *testing.T) {
-	fake := newFakeSynapse(t)
-	t.Setenv("SYNAPSE_AUTH_TOKEN", "wrong-token")
-
-	resource.UnitTest(t, resource.TestCase{
-		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: fmt.Sprintf(`
-resource "terraform_data" "token" {
-  input = %q
+// TestProviderAllowedUserIDsWaitForUnknownSettings checks that while a setting
+// that picks the token or the repository endpoint is unknown at plan, the
+// token is not checked with the fallback the plan uses in its place, and that
+// apply checks it once the setting is known.
+func TestProviderAllowedUserIDsWaitForUnknownSettings(t *testing.T) {
+	project := `
+resource "synapse_project" "p" {
+  name = "allowed-user-ids-unknown-settings"
+}
+`
+	for _, tc := range []struct {
+		name     string
+		provider string // the provider block, with {fake} for the fake's URL
+		// planOnly is set where the known setting points at a real Synapse,
+		// which the offline provider never reaches.
+		planOnly bool
+	}{
+		{
+			name: "auth_token",
+			provider: `
+resource "terraform_data" "setting" {
+  input = "` + fakeToken + `"
 }
 
 provider "synapse" {
-  auth_token       = terraform_data.token.output
-  allowed_user_ids = [%q]
+  auth_token       = terraform_data.setting.output
+  repo_endpoint    = "{fake}/repo/v1"
+  file_endpoint    = "{fake}/file/v1"
+  allowed_user_ids = ["` + fakeUserID + `"]
+}
+`,
+		},
+		{
+			name: "repo_endpoint",
+			provider: `
+resource "terraform_data" "setting" {
+  input = "{fake}"
 }
 
-resource "synapse_project" "p" {
-  name = "allowed-user-ids-unknown-token"
+provider "synapse" {
+  repo_endpoint    = "${terraform_data.setting.output}/repo/v1"
+  file_endpoint    = "${terraform_data.setting.output}/file/v1"
+  allowed_user_ids = ["` + fakeUserID + `"]
 }
-`, fakeToken, fakeUserID),
-				Check: func(*terraform.State) error {
+`,
+		},
+		{
+			name: "staging",
+			provider: `
+resource "terraform_data" "setting" {
+  input = false
+}
+
+provider "synapse" {
+  staging          = terraform_data.setting.output
+  allowed_user_ids = ["` + fakeUserID + `"]
+}
+`,
+			planOnly: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := newFakeSynapse(t)
+			// The fallbacks: a token that is no one's, and production, which
+			// the offline provider refuses.
+			t.Setenv("SYNAPSE_REPO_ENDPOINT", "")
+			t.Setenv("SYNAPSE_FILE_ENDPOINT", "")
+			if tc.name == "auth_token" {
+				t.Setenv("SYNAPSE_AUTH_TOKEN", "wrong-token")
+			}
+			step := resource.TestStep{
+				Config:             strings.ReplaceAll(tc.provider, "{fake}", fake.srv.URL) + project,
+				PlanOnly:           tc.planOnly,
+				ExpectNonEmptyPlan: tc.planOnly,
+			}
+			if !tc.planOnly {
+				step.Check = func(*terraform.State) error {
 					if len(fake.EntitiesOfType(synapse.ProjectConcreteType)) != 1 {
 						return fmt.Errorf("the project was not made")
 					}
 					return nil
-				},
-			},
-		},
-	})
+				}
+			}
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: offlineProviderFactories,
+				Steps:                    []resource.TestStep{step},
+			})
+		})
+	}
 }
 
 // TestProviderAllowedUserIDsAtApply checks that applying a saved plan checks
