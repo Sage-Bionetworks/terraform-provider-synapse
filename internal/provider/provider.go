@@ -167,9 +167,13 @@ func (p *SynapseProvider) Configure(ctx context.Context, req provider.ConfigureR
 		UserAgent:    "terraform-provider-synapse/" + p.version,
 		HTTPClient:   p.httpClient,
 	})
-	resp.Diagnostics.Append(checkTokenUser(ctx, client, data.AllowedUserIDs)...)
-	if resp.Diagnostics.HasError() {
-		return
+	// An auth_token that is unknown at plan leaves the client with the fallback
+	// token, which is not the one apply uses: apply checks the configured one.
+	if !data.AuthToken.IsUnknown() {
+		resp.Diagnostics.Append(checkTokenUser(ctx, client, data.AllowedUserIDs)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
 	}
 	resp.DataSourceData = client
 	resp.ResourceData = client

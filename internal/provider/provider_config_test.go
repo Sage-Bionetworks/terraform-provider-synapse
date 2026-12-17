@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/config"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
 // Every test here starts the fake first, so even a token found by mistake
@@ -170,6 +171,42 @@ resource "synapse_project" "p" {
 				},
 				// ... and a listed user's token works.
 				Config: `provider "synapse" { allowed_user_ids = ["2000", "` + fakeUserID + `"] }` + project,
+			},
+		},
+	})
+}
+
+// TestProviderAllowedUserIDsWithUnknownToken checks that an auth_token unknown
+// at plan is checked at apply, once it is known, and not in place of it the
+// environment's token, which the plan falls back to.
+func TestProviderAllowedUserIDsWithUnknownToken(t *testing.T) {
+	fake := newFakeSynapse(t)
+	t.Setenv("SYNAPSE_AUTH_TOKEN", "wrong-token")
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "terraform_data" "token" {
+  input = %q
+}
+
+provider "synapse" {
+  auth_token       = terraform_data.token.output
+  allowed_user_ids = [%q]
+}
+
+resource "synapse_project" "p" {
+  name = "allowed-user-ids-unknown-token"
+}
+`, fakeToken, fakeUserID),
+				Check: func(*terraform.State) error {
+					if len(fake.EntitiesOfType(synapse.ProjectConcreteType)) != 1 {
+						return fmt.Errorf("the project was not made")
+					}
+					return nil
+				},
 			},
 		},
 	})
