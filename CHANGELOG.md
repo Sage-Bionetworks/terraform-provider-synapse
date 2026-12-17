@@ -16,6 +16,7 @@ FEATURES:
 * `synapse_folder`: new `description` attribute.
 * Provider: new `staging` attribute (or `SYNAPSE_STAGING=1`) to work against Synapse staging, and `repo_endpoint` / `file_endpoint` overrides. The auth token can also come from `~/.synapseConfig`.
 * Provider: throttled and unavailable Synapse responses are retried with backoff.
+* Provider: new `allowed_user_ids` attribute. When set, every plan and apply first asks Synapse whose auth token the provider has, and fails before any other request unless it is one of those users', including when a saved plan is applied.
 * Examples translating synapseformation's example and curator templates.
 
 BUG FIXES:

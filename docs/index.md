@@ -26,6 +26,10 @@ terraform {
 provider "synapse" {
   auth_token = var.synapse_auth_token
 
+  # Every plan and apply fails unless the token is one of these users'. Null
+  # (the default) accepts any token.
+  allowed_user_ids = var.allowed_user_ids
+
   # use_staging = true works against Synapse staging
   # (https://staging.synapse.org) and false against production, whatever the
   # environment says. Left null (the default), SYNAPSE_REPO_ENDPOINT and
@@ -42,6 +46,12 @@ variable "synapse_auth_token" {
   default     = null
 }
 
+variable "allowed_user_ids" {
+  description = "The Synapse user IDs whose token the provider accepts. Null accepts any token."
+  type        = set(string)
+  default     = null
+}
+
 variable "use_staging" {
   description = "Use Synapse staging (true) or production (false). Null leaves the choice to the environment, e.g. SYNAPSE_STAGING=1."
   type        = bool
@@ -55,6 +65,7 @@ variable "use_staging" {
 
 ### Optional
 
+- `allowed_user_ids` (Set of String) The Synapse user IDs whose auth token the provider accepts. When set, the provider asks Synapse whose token it has before any other request, on every plan and apply, and fails unless that user is listed. Use it when a configuration holds several users' tokens, such as one provider per service account: a token stored under the wrong account then fails before it changes anything, including when a saved plan is applied with another copy of the tokens.
 - `auth_token` (String, Sensitive) Synapse personal access token. Defaults to the `SYNAPSE_AUTH_TOKEN` environment variable, then to `authtoken` in the `[authentication]` section of `~/.synapseConfig`.
 - `file_endpoint` (String) Override the file service URL, e.g. `https://file-prod.prod.sagebase.org/file/v1`. It beats `staging`. When unset, `staging` decides if it is set; otherwise the URL defaults to the `SYNAPSE_FILE_ENDPOINT` environment variable, then to staging if `SYNAPSE_STAGING` is set, then to production. Set `repo_endpoint` too: overriding only one of the two is an error. The auth token is sent to this URL, so it must use `https`, except on a loopback host (`localhost`, `127.0.0.0/8`, `::1`), and a host outside `sagebase.org` and `synapse.org` gets a warning.
 - `repo_endpoint` (String) Override the repository service URL, e.g. `https://repo-prod.prod.sagebase.org/repo/v1`. It beats `staging`. When unset, `staging` decides if it is set; otherwise the URL defaults to the `SYNAPSE_REPO_ENDPOINT` environment variable, then to staging if `SYNAPSE_STAGING` is set, then to production. Set `file_endpoint` too: overriding only one of the two is an error. The auth token is sent to this URL, so it must use `https`, except on a loopback host (`localhost`, `127.0.0.0/8`, `::1`), and a host outside `sagebase.org` and `synapse.org` gets a warning.

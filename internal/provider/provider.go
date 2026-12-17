@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Sage-Bionetworks/terraform-provider-synapse/internal/synapse"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/ephemeral"
@@ -18,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -34,10 +37,11 @@ type SynapseProvider struct {
 
 // SynapseProviderModel describes the provider configuration.
 type SynapseProviderModel struct {
-	AuthToken    types.String `tfsdk:"auth_token"`
-	Staging      types.Bool   `tfsdk:"staging"`
-	RepoEndpoint types.String `tfsdk:"repo_endpoint"`
-	FileEndpoint types.String `tfsdk:"file_endpoint"`
+	AuthToken      types.String `tfsdk:"auth_token"`
+	AllowedUserIDs types.Set    `tfsdk:"allowed_user_ids"`
+	Staging        types.Bool   `tfsdk:"staging"`
+	RepoEndpoint   types.String `tfsdk:"repo_endpoint"`
+	FileEndpoint   types.String `tfsdk:"file_endpoint"`
 }
 
 func (p *SynapseProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -54,6 +58,20 @@ func (p *SynapseProvider) Schema(ctx context.Context, req provider.SchemaRequest
 					"variable, then to `authtoken` in the `[authentication]` section of `~/.synapseConfig`.",
 				Optional:  true,
 				Sensitive: true,
+			},
+			"allowed_user_ids": schema.SetAttribute{
+				MarkdownDescription: "The Synapse user IDs whose auth token the provider accepts. When set, the " +
+					"provider asks Synapse whose token it has before any other request, on every plan and apply, " +
+					"and fails unless that user is listed. Use it when a configuration holds several users' " +
+					"tokens, such as one provider per service account: a token stored under the wrong account " +
+					"then fails before it changes anything, including when a saved plan is applied with another " +
+					"copy of the tokens.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Validators: []validator.Set{
+					setvalidator.SizeAtLeast(1),
+					setvalidator.ValueStringsAre(numericIDValidator("user")),
+				},
 			},
 			"staging": schema.BoolAttribute{
 				MarkdownDescription: "Send every request to Synapse staging (`https://staging.synapse.org`) instead of " +
@@ -149,8 +167,48 @@ func (p *SynapseProvider) Configure(ctx context.Context, req provider.ConfigureR
 		UserAgent:    "terraform-provider-synapse/" + p.version,
 		HTTPClient:   p.httpClient,
 	})
+	resp.Diagnostics.Append(checkTokenUser(ctx, client, data.AllowedUserIDs)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.DataSourceData = client
 	resp.ResourceData = client
+}
+
+// checkTokenUser fails unless the token is one of the allowed users'. It runs
+// whenever the provider is configured, before any other request: at plan, and
+// again at apply, which reads no data source of a saved plan again but does
+// configure the provider again.
+func checkTokenUser(ctx context.Context, client *synapse.Client, allowed types.Set) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if allowed.IsNull() || allowed.IsUnknown() {
+		return diags
+	}
+	var ids []types.String
+	diags.Append(allowed.ElementsAs(ctx, &ids, false)...)
+	if diags.HasError() {
+		return diags
+	}
+	want := make([]string, 0, len(ids))
+	for _, id := range ids {
+		// An ID that is unknown at plan is known at apply, which checks then.
+		if id.IsUnknown() {
+			return diags
+		}
+		want = append(want, id.ValueString())
+	}
+	profile, err := client.GetMyProfile(ctx)
+	if err != nil {
+		diags.AddAttributeError(path.Root("allowed_user_ids"), "Could not check whose auth token this is", err.Error())
+		return diags
+	}
+	if !slices.Contains(want, profile.OwnerID) {
+		slices.Sort(want)
+		diags.AddAttributeError(path.Root("allowed_user_ids"), "Auth token of another user", fmt.Sprintf(
+			"The auth token is user %s's (%s), who is not in allowed_user_ids (%s). Give the provider the token "+
+				"of one of those users.", profile.OwnerID, profile.UserName, strings.Join(want, ", ")))
+	}
+	return diags
 }
 
 // endpoint is a resolved service URL and what set it.

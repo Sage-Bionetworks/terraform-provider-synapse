@@ -133,6 +133,83 @@ func TestProviderTokenPrecedence(t *testing.T) {
 	})
 }
 
+func TestProviderAllowedUserIDs(t *testing.T) {
+	fake := newFakeSynapse(t)
+	project := `
+resource "synapse_project" "p" {
+  name = "allowed-user-ids"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// IDs must be numeric user IDs ...
+			{
+				Config:      `provider "synapse" { allowed_user_ids = ["syn1000"] }` + project,
+				PlanOnly:    true,
+				ExpectError: errorText(`"syn1000" is not a user ID`),
+			},
+			// ... and an empty set allows no one.
+			{
+				Config:      `provider "synapse" { allowed_user_ids = [] }` + project,
+				PlanOnly:    true,
+				ExpectError: errorText("set must contain at least 1 elements"),
+			},
+			// The token of a user who is not listed fails before any other
+			// request ...
+			{
+				Config:      `provider "synapse" { allowed_user_ids = ["2000", "3000"] }` + project,
+				ExpectError: errorText("The auth token is user 1000's (fake-user), who is not in allowed_user_ids (2000, 3000)."),
+			},
+			{
+				PreConfig: func() {
+					if made := fake.Requests("/repo/v1/entity"); len(made) != 0 {
+						t.Errorf("requests with another user's token: %v", made)
+					}
+				},
+				// ... and a listed user's token works.
+				Config: `provider "synapse" { allowed_user_ids = ["2000", "` + fakeUserID + `"] }` + project,
+			},
+		},
+	})
+}
+
+// TestProviderAllowedUserIDsAtApply checks that applying a saved plan checks
+// the token again: a plan made with the right token, applied with another
+// user's, changes nothing.
+func TestProviderAllowedUserIDsAtApply(t *testing.T) {
+	fake := newFakeSynapse(t)
+	tf := newTerraformRunner(t, "examples/provider")
+	tf.write(filepath.Join(tf.dir, "provider.tf"), `
+terraform {
+  required_providers {
+    synapse = {
+      source = "Sage-Bionetworks/synapse"
+    }
+  }
+}
+
+provider "synapse" {
+  allowed_user_ids = ["`+fakeUserID+`"]
+}
+
+resource "synapse_project" "p" {
+  name = "allowed-user-ids-at-apply"
+}
+`)
+	tf.run("plan", "-input=false", "-out=saved.tfplan")
+
+	fake.SetTokenUser("2000")
+	out, code := tf.exec("apply", "-input=false", "-no-color", "saved.tfplan")
+	if code == 0 || !errorText("The auth token is user 2000's").MatchString(out) {
+		t.Fatalf("applying with another user's token: exit %d:\n%s", code, out)
+	}
+	if made := fake.Requests("/repo/v1/entity"); len(made) != 0 {
+		t.Errorf("requests with another user's token: %v", made)
+	}
+}
+
 func TestProviderEndpointPrecedence(t *testing.T) {
 	fake := newFakeSynapse(t)
 	// A closed local port: nothing listens there.
@@ -322,10 +399,11 @@ func configureEndpoints(t *testing.T, repo, file string) diag.Diagnostics {
 	var schemaResp provider.SchemaResponse
 	p.Schema(t.Context(), provider.SchemaRequest{}, &schemaResp)
 	raw := tftypes.NewValue(schemaResp.Schema.Type().TerraformType(t.Context()), map[string]tftypes.Value{
-		"auth_token":    tftypes.NewValue(tftypes.String, nil),
-		"staging":       tftypes.NewValue(tftypes.Bool, nil),
-		"repo_endpoint": tftypes.NewValue(tftypes.String, repo),
-		"file_endpoint": tftypes.NewValue(tftypes.String, file),
+		"auth_token":       tftypes.NewValue(tftypes.String, nil),
+		"allowed_user_ids": tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, nil),
+		"staging":          tftypes.NewValue(tftypes.Bool, nil),
+		"repo_endpoint":    tftypes.NewValue(tftypes.String, repo),
+		"file_endpoint":    tftypes.NewValue(tftypes.String, file),
 	})
 	var resp provider.ConfigureResponse
 	p.Configure(t.Context(), provider.ConfigureRequest{Config: tfsdk.Config{Schema: schemaResp.Schema, Raw: raw}}, &resp)
