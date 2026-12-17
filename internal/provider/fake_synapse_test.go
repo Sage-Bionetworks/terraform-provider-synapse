@@ -7,6 +7,7 @@ package provider
 //   - this file: server scaffolding, entities, entity ACLs, teams, users
 //   - fake_schema_test.go: schema organizations, JSON schemas, bindings
 //   - fake_curation_test.go: columns, file uploads, curation tasks
+//   - fake_storage_test.go: storage locations, upload settings
 //
 // The fake checks etags like Synapse does, so a resource that writes with a
 // stale etag fails here too.
@@ -49,9 +50,11 @@ type fakeSynapse struct {
 	// entities, as Synapse does when the caller may not change permissions.
 	forbidACLDelete map[string]bool
 
-	// Owned by fake_schema_test.go and fake_curation_test.go.
+	// Owned by fake_schema_test.go, fake_curation_test.go and
+	// fake_storage_test.go.
 	schema   *fakeSchemaState
 	curation *fakeCurationState
+	storage  *fakeStorageState
 }
 
 // newFakeSynapse starts a fake Synapse and points the provider at it through
@@ -71,6 +74,7 @@ func newFakeSynapse(t *testing.T) *fakeSynapse {
 	f.registerCore(mux)
 	f.registerSchema(mux)
 	f.registerCuration(mux)
+	f.registerStorage(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("fake synapse: unexpected request %s %s", r.Method, r.URL.String())
 		writeFakeError(w, http.StatusNotImplemented, "not implemented by the fake")
@@ -220,6 +224,9 @@ func (f *fakeSynapse) deleteEntity(id string) {
 	delete(f.acls, id)
 	if f.schema != nil {
 		f.schema.forgetEntity(id)
+	}
+	if f.storage != nil {
+		delete(f.storage.settings, id)
 	}
 }
 
