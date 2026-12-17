@@ -61,26 +61,43 @@ resource "synapse_folder" "pet" {
   parent_id = synapse_folder.imaging.id
 }
 
+# synapse_acl owns the whole ACL of an entity, so each one lists you as an
+# administrator: synapseformation's acl only added the listed grants.
+data "synapse_user_profile" "me" {}
+
+locals {
+  administrator = ["READ", "DOWNLOAD", "CREATE", "UPDATE", "DELETE", "CHANGE_PERMISSIONS", "CHANGE_SETTINGS", "MODERATE"]
+}
+
 # project_acl: { type: acl, resource: !Ref treat_ad_project }
-# synapse_acl_grants has synapseformation's acl semantics: only the listed
-# principals are managed, so your own administrator access is kept.
-resource "synapse_acl_grants" "project_acl" {
+resource "synapse_acl" "project_acl" {
   entity_id = synapse_project.treat_ad_project.id
 
-  grant {
+  resource_access {
+    principal_id = data.synapse_user_profile.me.id
+    access_type  = local.administrator
+  }
+
+  resource_access {
     principal_id = synapse_team.data_scientists.id
     access_type  = ["READ", "DOWNLOAD", "CREATE"]
   }
 }
 
 # mri_folder_acl: { type: acl, resource: !Ref mri }
-# The MRI folder inherits from the project, so the inherited ACL is copied
-# down first; destroying this resource restores inheritance, unless the
-# folder's other entries no longer match the project's ACL.
-resource "synapse_acl_grants" "mri_folder_acl" {
+# The MRI folder gets its own sharing settings: exactly these entries, with
+# nothing copied from the project. Later changes to the project's ACL no
+# longer reach it. Destroying this resource makes the folder inherit the
+# project's ACL again.
+resource "synapse_acl" "mri_folder_acl" {
   entity_id = synapse_folder.mri.id
 
-  grant {
+  resource_access {
+    principal_id = data.synapse_user_profile.me.id
+    access_type  = local.administrator
+  }
+
+  resource_access {
     principal_id = synapse_team.data_scientists.id
     access_type  = ["READ", "DOWNLOAD"]
   }

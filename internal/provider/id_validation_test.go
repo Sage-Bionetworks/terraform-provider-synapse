@@ -98,8 +98,6 @@ func TestIDAttributesRejectMalformedIDs(t *testing.T) {
 	want := map[string]string{
 		"synapse_acl.entity_id":                             "entity",
 		"synapse_acl.resource_access.principal_id":          "principal",
-		"synapse_acl_grants.entity_id":                      "entity",
-		"synapse_acl_grants.grant.principal_id":             "principal",
 		"synapse_curation_task.assignee_principal_id":       "numeric",
 		"synapse_curation_task.project_id":                  "entity",
 		"synapse_curation_task.file_based.upload_folder_id": "entity",

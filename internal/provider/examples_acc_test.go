@@ -115,26 +115,29 @@ func TestAccExampleTemplate(t *testing.T) {
 	expectAccess(t, "project ACL", acl, team, "READ", "DOWNLOAD", "CREATE")
 	expectAccess(t, "project ACL", acl, me.OwnerID, admin...)
 
-	// The MRI folder got a local ACL: a copy of the project's with the
-	// team's grant changed. PET still inherits from the project.
-	acl, err = c.GetLocalACL(ctx, mri)
+	// The MRI folder got its own ACL with exactly the listed entries. PET
+	// still inherits from the project.
+	if local, err := c.HasLocalACL(ctx, mri); err != nil || !local {
+		t.Fatalf("the MRI folder has no local ACL (err = %v)", err)
+	}
+	acl, err = c.GetACL(ctx, mri)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if acl == nil {
-		t.Fatal("the MRI folder has no local ACL")
+	if len(acl.ResourceAccess) != 2 {
+		t.Errorf("MRI ACL = %+v, want only you and the team", acl.ResourceAccess)
 	}
 	expectAccess(t, "MRI ACL", acl, team, "READ", "DOWNLOAD")
 	expectAccess(t, "MRI ACL", acl, me.OwnerID, admin...)
-	if b, err := c.GetBenefactor(ctx, pet); err != nil || b != project {
-		t.Errorf("PET benefactor = %s (%v), want the project %s", b, err, project)
+	if local, err := c.HasLocalACL(ctx, pet); err != nil || local {
+		t.Errorf("PET has a local ACL = %v (%v), want it to inherit", local, err)
 	}
 	tf.expectNoChanges()
 
-	// Destroying the grants restores inheritance, as synapseformation does.
-	tf.run("destroy", "-input=false", "-auto-approve", "-target=synapse_acl_grants.mri_folder_acl")
-	if b, err := c.GetBenefactor(ctx, mri); err != nil || b != project {
-		t.Errorf("after destroying its grants, MRI benefactor = %s (%v), want the project %s", b, err, project)
+	// Destroying the folder's ACL makes it inherit the project's again.
+	tf.run("destroy", "-input=false", "-auto-approve", "-target=synapse_acl.mri_folder_acl")
+	if local, err := c.HasLocalACL(ctx, mri); err != nil || local {
+		t.Errorf("after destroying its ACL, MRI has a local ACL = %v (%v), want it to inherit", local, err)
 	}
 
 	tf.run("destroy", "-input=false", "-auto-approve")

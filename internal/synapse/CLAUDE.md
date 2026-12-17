@@ -14,7 +14,8 @@ no generated code. The provider and `cmd/synapse-import` both use it.
 - **One file per domain:** `project.go`, `folder.go`, `entity.go`, `entity_children.go`, `team.go`,
   `acl.go`, `grants.go`, `schema.go`, `columns.go`, `curation.go`, `upload.go`, `user_profile.go`.
   New code goes in its domain's file, or in a new `<domain>.go`.
-- **No HTTP:** `config.go` (`~/.synapseConfig`), `jsonobject.go`, and the grant maths in `grants.go`.
+- **No HTTP:** `config.go` (`~/.synapseConfig`), `jsonobject.go`, and `grants.go` (principals and
+  the grant maths that `schema.go` uses for organization ACLs).
 - Files that cover several domains are divided by `// ── Section ───` comments.
 
 ## Making a request
@@ -79,8 +80,6 @@ no generated code. The provider and `cmd/synapse-import` both use it.
   while you hold the same key.
 - Write an ACL with the etag from a GET made just before it.
 - `ApplyGrants` keeps the entries of principals the caller doesn't manage.
-- `RemoveEntityGrants` restores inheritance only when every other entry still matches what the entity
-  would inherit.
 - `RemoveACL` resets a **project** to the caller as sole admin, and deletes the local ACL of anything
   else.
 
@@ -144,7 +143,6 @@ own PR. See "Converge as you go" in the root CLAUDE.md.
   - `GetProject` (`project.go`) and `GetFolder` (`folder.go`) make the same `GET /entity/{id}` as
     `GetEntity`.
   - `DeleteProject` and `DeleteFolder` make the same request as `DeleteEntity`.
-  - `HasLocalACL` (`acl.go`) and `GetBenefactor` (`grants.go`) make the same request.
 
   Canonical: keep the typed wrappers, but as one-line calls to the generic function.
 - (R) **`UpdateProject` and `UpdateFolder` repeat `UpdateEntity`.** Their only difference is that

@@ -36,7 +36,6 @@ tests:
     `"Example Study Curators"`, `name = "example.org"`, and `version      = "1.0.0"` (with the
     spacing `terraform fmt` gives it).
   - `exampleConfig` rewrites `"../../../modules/` and `${path.module}`.
-- **`resources/synapse_acl_grants/`** is run by `TestACLGrantsResourceWarnsWhenInheritanceNotRestored`.
 - **`provider/provider.tf`** is run by `TestProviderExampleStaging`. Keep `staging = var.use_staging`
   with a `null` default. A `false` default once sent everything to production, even with
   `SYNAPSE_STAGING=1`.
@@ -44,5 +43,5 @@ tests:
 After editing these, run:
 
 ```sh
-go test ./internal/provider/ -run 'Template|ACLGrants|ProviderExample'
+go test ./internal/provider/ -run 'Template|ProviderExample'
 ```
